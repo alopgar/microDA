@@ -211,7 +211,6 @@ ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NUL
       mutate(CenC1 = mean(.data[[pcs[1]]]), CenC2 = mean(.data[[pcs[2]]])) %>% ungroup()
   }
   
-  if(!is.null(fill) && is.null(shape)) shape <- 21   # fill needs shapes 21-25
   aesth <- list(color = color, fill = fill, shape = shape) |>
     purrr::compact() |> lapply(rlang::sym)
   print(aesth)
@@ -221,9 +220,10 @@ ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NUL
                         perm = 999, alpha = 0.7, pt.size = 1.5, arrow.col = "blue", plot = F)
   } else {
     p_plot <- ggplot(uscores1, aes(x=.data[[pcs[1]]], y=.data[[pcs[2]]], !!!aesth)) +
-      geom_point(size = 3) +
       labs(x = sprintf("%s (%.2f%%)", pcs[1], exp.var[1] * 100),
            y = sprintf("%s (%.2f%%)", pcs[2], exp.var[2] * 100)) +
+      (if(is.null(shape) && !is.null(fill)) geom_point(size = 3, shape = 21)
+        else geom_point(size = 3)) +
       (if(!is.null(centr)) geom_segment(aes(xend = CenC1, yend = CenC2)))
   }
   
