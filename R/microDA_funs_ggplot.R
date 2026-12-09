@@ -201,7 +201,8 @@ make_sunburst <- function(sunreads, sunfeat, nranks, aggregate = T, plottype = 1
 #' @keywords PCA envfit ggplot
 #' @export
 
-ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NULL, axes = c(1,2), centr = NULL){
+ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NULL, color.border = NULL,
+                  axes = c(1,2), centr = NULL){
   pcs <- colnames(pca$x)[axes]
   exp.var <- summary(pca)$importance["Proportion of Variance", axes]
   uscores1 <- merge(pdata, pca$x[, pcs], by = "row.names")
@@ -222,14 +223,14 @@ ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NUL
     p_plot <- ggplot(uscores1, aes(x=.data[[pcs[1]]], y=.data[[pcs[2]]], !!!aesth)) +
       labs(x = sprintf("%s (%.2f%%)", pcs[1], exp.var[1] * 100),
            y = sprintf("%s (%.2f%%)", pcs[2], exp.var[2] * 100)) +
-      (if(is.null(shape) && !is.null(fill)) geom_point(size = 3, shape = 21)
-        else geom_point(size = 3)) +
+      (if(is.null(shape) && !is.null(fill)) geom_point(size = 3, shape = 21, color = color.border)
+        else geom_point(size = 3, color = color.border)) +
       (if(!is.null(centr)) geom_segment(aes(xend = CenC1, yend = CenC2)))
   }
   
   if(!is.null(centr)){
     p_plot <- p_plot + geom_point(data = distinct(uscores1, CenC1, CenC2), aes(CenC1, CenC2),
-                                  size = 5, inherit.aes = FALSE)
+                                  size = 5, color = color.border, inherit.aes = FALSE)
   }
   p_plot
 }
