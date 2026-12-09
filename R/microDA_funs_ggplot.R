@@ -213,7 +213,7 @@ ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NUL
   
   aesth <- list(color = color, fill = fill, shape = shape) |>
     purrr::compact() |> lapply(rlang::sym)
-  print(aesth)
+  
   if(!is.null(fit)){
     set.seed(17)
     p_plot <- gg_envfit(pca, dplyr::select(pdata, all_of(fit)), groups = pdata[,fit], choices = axes, 
