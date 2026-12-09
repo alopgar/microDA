@@ -1,6 +1,6 @@
 Package: microDA
 Title: Extended R utilities for microbiome analysis
-Version: 0.0.1
+Version: 0.0.2
 Authors@R: 
     person(given = "Adrián",
            family = "López-García",
