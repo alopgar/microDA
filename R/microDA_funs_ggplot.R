@@ -193,66 +193,100 @@ make_sunburst <- function(sunreads, sunfeat, nranks, aggregate = T, plottype = 1
 #' @param pdata Phenotypic data frame for factor correspondence.
 #' @param fit Whether to add linear fitting (using \code{ggordiplots} \code{\link[ggordiplots]{gg_envfit}} function) of
 #' variable to PCA plot or not. Defaults to NULL (no fitting).
-#' @param group Factor name for centroid grouping. It will add dot colors.
-#' @param group2 Factor name for extra grouping. It will add dot shapes. Defaults to NULL (no additional classification).
+#' @param color Variable name for dot color. Defaults to NULL.
+#' @param fill Variable name for dot fill color. Defaults to NULL.
+#' @param shape Variable name for dot shape. Defaults to NULL.
 #' @param axes Length=2 vector with PCA axes to represent. Defaults to c(1,2).
-#' @param centr Define if group centroids might be represented. Defaults to FALSE.
+#' @param centr Define which variable will define groups for centroid representation. Defaults to NULL.
 #' @keywords PCA envfit ggplot
 #' @export
 
-ggpca <- function(pca, pdata, fit = NULL, group, group2 = NULL, axes = c(1,2), centr = FALSE){
-  uscores <- data.frame(pca$x)
-  uscores1 <- merge(pdata, uscores, by = "row.names") %>% column_to_rownames("Row.names")
-
-  comp1 <- uscores1[,ncol(pdata) + axes[1], drop = F]
-  comp2 <- uscores1[,ncol(pdata) + axes[2], drop = F]
-
-  selected_pcs <- cbind(comp1, comp2)
-
-  if(!is_null(group2)){
-    shape_expr <- rlang::sym(group2)
-  } else {
-    shape_expr <- NULL
+ggpca <- function(pca, pdata, fit = NULL, color = NULL, fill = NULL, shape = NULL, axes = c(1,2), centr = NULL){
+  pcs <- colnames(pca$x)[axes]
+  exp.var <- summary(pca)$importance["Proportion of Variance", axes]
+  uscores1 <- merge(pdata, pca$x[, pcs], by = "row.names")
+  
+  if(!is.null(centr)){
+    uscores1 <- uscores1 %>% group_by(across(all_of(centr))) %>%
+      mutate(CenC1 = mean(.data[[pcs[1]]]), CenC2 = mean(.data[[pcs[2]]])) %>% ungroup()
   }
   
-  if(isTRUE(centr)){
-    centroids <- aggregate(selected_pcs, by = list(uscores1[,group]), mean)
-    names(centroids) <- c(group, "CenC1", "CenC2")
-    uscores1 <- merge(rownames_to_column(uscores1), centroids, by = group) %>% column_to_rownames("rowname")
-  }
-  exp.var <- summary(pca)$importance["Proportion of Variance", axes]
-
+  if(!is.null(fill) && is.null(shape)) shape <- 21   # fill needs shapes 21-25
+  aesth <- list(color = color, fill = fill, shape = shape) |>
+    purrr::compact() |> lapply(rlang::sym)
+  print(aesth)
   if(!is.null(fit)){
     set.seed(17)
-    p <- gg_envfit(pca, dplyr::select(pdata, fit), groups = pdata[,group], choices = c(1,2), perm = 999,
-                   alpha = 0.7, pt.size = 1.5, arrow.col = "blue", plot = F)
-    if(isTRUE(centr)){
-      p_plot <- p$plot + geom_point(data = centroids, aes(x = CenC1, y = CenC2), size = 5) + labs(color = group)
-    } else{
-      p_plot <- p$plot
-    }
-  } else{
-    p_plot <- ggplot(uscores1, aes_string(x =colnames(comp1), y = colnames(comp2), col = group)) +
-      geom_point(size = 3, aes(shape=!!shape_expr)) +
-      xlab(paste0(colnames(comp1), " (", round(exp.var[1] * 100, 2), "%)")) +
-      ylab(paste0(colnames(comp2), " (", round(exp.var[2] * 100, 2), "%)"))
-    if(isTRUE(centr)){
-      p_plot <- p_plot +
-        geom_point(data = centroids, aes_string(x = "CenC1", y = "CenC2"), size = 5) +
-        geom_segment(aes_string(x = colnames(comp1), y = colnames(comp2), xend = "CenC1", yend = "CenC2"))
-    }
-      p_plot <- ggplot(uscores1, aes_string(x =colnames(comp1), y = colnames(comp2), col = group)) +
-        geom_point(size = 3, aes(shape=!!shape_expr)) +
-        xlab(paste0(colnames(comp1), " (", round(exp.var[1] * 100, 2), "%)")) +
-        ylab(paste0(colnames(comp2), " (", round(exp.var[2] * 100, 2), "%)"))
-      if(isTRUE(centr)){
-        p_plot <- p_plot +
-          geom_point(data = centroids, aes_string(x = "CenC1", y = "CenC2"), size = 5) +
-          geom_segment(aes_string(x = colnames(comp1), y = colnames(comp2), xend = "CenC1", yend = "CenC2"))
-      }
+    p_plot <- gg_envfit(pca, dplyr::select(pdata, all_of(fit)), groups = pdata[,fit], choices = axes, 
+                        perm = 999, alpha = 0.7, pt.size = 1.5, arrow.col = "blue", plot = F)
+  } else {
+    p_plot <- ggplot(uscores1, aes(x=.data[[pcs[1]]], y=.data[[pcs[2]]], !!!aesth)) +
+      geom_point(size = 3) +
+      labs(x = sprintf("%s (%.2f%%)", pcs[1], exp.var[1] * 100),
+           y = sprintf("%s (%.2f%%)", pcs[2], exp.var[2] * 100)) +
+      (if(!is.null(centr)) geom_segment(aes(xend = CenC1, yend = CenC2)))
   }
-  return(p_plot)
+  
+  if(!is.null(centr)){
+    p_plot <- p_plot + geom_point(data = distinct(uscores1, CenC1, CenC2), aes(CenC1, CenC2),
+                                  size = 5, inherit.aes = FALSE)
+  }
+  p_plot
 }
+
+# ggpca_old <- function(pca, pdata, fit = NULL, group, group2 = NULL, axes = c(1,2), centr = FALSE){
+#   uscores <- data.frame(pca$x)
+#   uscores1 <- merge(pdata, uscores, by = "row.names") %>% column_to_rownames("Row.names")
+# 
+#   comp1 <- uscores1[,ncol(pdata) + axes[1], drop = F]
+#   comp2 <- uscores1[,ncol(pdata) + axes[2], drop = F]
+# 
+#   selected_pcs <- cbind(comp1, comp2)
+# 
+#   if(!is_null(group2)){
+#     shape_expr <- rlang::sym(group2)
+#   } else {
+#     shape_expr <- NULL
+#   }
+#   
+#   if(isTRUE(centr)){
+#     centroids <- aggregate(selected_pcs, by = list(uscores1[,group]), mean)
+#     names(centroids) <- c(group, "CenC1", "CenC2")
+#     uscores1 <- merge(rownames_to_column(uscores1), centroids, by = group) %>% column_to_rownames("rowname")
+#   }
+#   exp.var <- summary(pca)$importance["Proportion of Variance", axes]
+# 
+#   if(!is.null(fit)){
+#     set.seed(17)
+#     p <- gg_envfit(pca, dplyr::select(pdata, fit), groups = pdata[,group], choices = c(1,2), perm = 999,
+#                    alpha = 0.7, pt.size = 1.5, arrow.col = "blue", plot = F)
+#     if(isTRUE(centr)){
+#       p_plot <- p$plot + geom_point(data = centroids, aes(x = CenC1, y = CenC2), size = 5) + labs(color = group)
+#     } else{
+#       p_plot <- p$plot
+#     }
+#   } else{
+#     p_plot <- ggplot(uscores1, aes_string(x =colnames(comp1), y = colnames(comp2), col = group)) +
+#       geom_point(size = 3, aes(shape=!!shape_expr)) +
+#       xlab(paste0(colnames(comp1), " (", round(exp.var[1] * 100, 2), "%)")) +
+#       ylab(paste0(colnames(comp2), " (", round(exp.var[2] * 100, 2), "%)"))
+#     if(isTRUE(centr)){
+#       p_plot <- p_plot +
+#         geom_point(data = centroids, aes_string(x = "CenC1", y = "CenC2"), size = 5) +
+#         geom_segment(aes_string(x = colnames(comp1), y = colnames(comp2), xend = "CenC1", yend = "CenC2"))
+#     }
+#       p_plot <- ggplot(uscores1, aes_string(x =colnames(comp1), y = colnames(comp2), col = group)) +
+#         geom_point(size = 3, aes(shape=!!shape_expr)) +
+#         xlab(paste0(colnames(comp1), " (", round(exp.var[1] * 100, 2), "%)")) +
+#         ylab(paste0(colnames(comp2), " (", round(exp.var[2] * 100, 2), "%)"))
+#       if(isTRUE(centr)){
+#         p_plot <- p_plot +
+#           geom_point(data = centroids, aes_string(x = "CenC1", y = "CenC2"), size = 5) +
+#           geom_segment(aes_string(x = colnames(comp1), y = colnames(comp2), xend = "CenC1", yend = "CenC2"))
+#       }
+#   }
+#   return(p_plot)
+# }
 
 
 #' Scatterplot of groups means and ellipses:
